@@ -31,7 +31,11 @@ struct BookmarkValidator: Sendable {
             request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         }
 
-        let (_, response) = try await URLSession.shared.data(for: request)
+        // A server can ignore Range. Inspect the streamed response and
+        // cancel the body instead of using a whole-response data task.
+        let (body, response) = try await URLSession.shared.bytes(for: request)
+        defer { body.task.cancel() }
+        try Task.checkCancellation()
         guard let httpResponse = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }

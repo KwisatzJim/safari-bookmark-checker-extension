@@ -4,21 +4,34 @@ import os, subprocess, sys, threading, time
 
 project = Path(__file__).resolve().parents[1]
 class Fixture(BaseHTTPRequestHandler):
+    release_stalled_probes = threading.Event()
+    probe_cancellation_started = threading.Event()
+
     def do_HEAD(self):
-        self.send_response(410 if self.path == '/gone' else 404)
+        if self.path == '/probe-cancel':
+            self.probe_cancellation_started.set()
+            self.release_stalled_probes.wait(8)
+            return
+        if self.path == '/probe-cancel-ready':
+            self.send_response(200 if self.probe_cancellation_started.wait(5) else 500)
+        else:
+            self.send_response(410 if self.path == '/gone' else 404)
         self.send_header('Content-Length', '0')
         self.end_headers()
     def log_message(self, *args): pass
     def do_GET(self):
+        if self.path in ('/probe-headers-only', '/probe-untyped-prefix'):
+            self.withhold_probe_body(typed=self.path == '/probe-headers-only')
+            return
         status = 200
         content_type = 'text/html; charset=utf-8'
         if self.path == '/head404':
             body = b'<p>Working GET response</p>'
         elif self.path == '/gone':
             status, body = 410, b'<p>Gone</p>'
-        elif self.path == '/redirect':
+        elif self.path in ('/redirect', '/probe-redirect'):
             self.send_response(302)
-            self.send_header('Location', '/article')
+            self.send_header('Location', '/head404' if self.path == '/probe-redirect' else '/article')
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
@@ -48,6 +61,26 @@ class Fixture(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def withhold_probe_body(self, typed):
+        if self.headers.get('Range') != 'bytes=0-0':
+            self.send_error(400)
+            return
+        # Ignore the requested range. An untyped response sends only a
+        # small sniffing prefix, and both withhold the advertised large tail.
+        self.send_response(200)
+        self.send_header('Content-Length', str(64 * 1024 * 1024))
+        if typed:
+            self.send_header('Content-Type', 'application/octet-stream')
+        self.end_headers()
+        self.wfile.flush()
+        if not typed:
+            try:
+                self.wfile.write(b'<html><body>' + b'fixture ' * 256)
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+        self.release_stalled_probes.wait(8)
+
 server = ThreadingHTTPServer(('127.0.0.1', 0), Fixture)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 try:
@@ -65,7 +98,8 @@ try:
     subprocess.run(['xcrun', 'swiftc', '-parse-as-library', '-module-cache-path', str(project/'Build/ModuleCache'),
                     str(project/'Sources/Bookmark.swift'), str(project/'Sources/BookmarkValidator.swift'),
                     str(project/'Tests/HeadFallbackValidation.swift'), '-o', str(validator_executable)], env=env, check=True)
-    subprocess.run([str(validator_executable), f'http://127.0.0.1:{server.server_port}'], check=True)
+    subprocess.run([str(validator_executable), f'http://127.0.0.1:{server.server_port}'], check=True, timeout=25)
 finally:
+    Fixture.release_stalled_probes.set()
     server.shutdown()
     server.server_close()
