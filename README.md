@@ -60,7 +60,7 @@ Select a single bookmark to see details, open it in Safari, or inspect a saved A
 
 ### Understand the results
 
-A **Working** result means the HTTP request succeeded; it does not prove that the expected content is present or that you can view content behind sign-in. **Broken** reflects the server’s response to the checker and should be verified in Safari before deleting a bookmark. The checker retries a HEAD 404 with GET because some sites return different responses for those request types.
+A **Working** result means the HTTP request succeeded; it does not prove that the expected content is present or that you can view content behind sign-in. **Broken** reflects the server’s response to the checker and should be verified in Safari before deleting a bookmark. The checker retries a HEAD 404 with GET because some sites return different responses for those request types. Ordinary link checks stop the response after reading status and redirect information.
 
 Restricted access, rate limits, server errors, timeouts, and connection errors appear under **Uncertain**. The checker does not share Safari’s sign-in cookies, so a page that loads in your signed-in browser may respond differently to the app.
 
@@ -126,7 +126,7 @@ python3 Tests/run-page-review-validation.py
 
 This validates text extraction, redirects, response limits, error-page text, unsupported content, empty pages, cancellation, saved-review serialization, preferences reload, and changed-address rejection. When available, the actual on-device model also reviews a sample lesson and a sign-in page. Model availability is reported when inference cannot run.
 
-The same runner executes `Tests/HeadFallbackValidation.swift` for HEAD 404 followed by GET 200, genuine GET 404, and HTTP 410. Add `--skip-model` to run deterministic checks without invoking the local model.
+The same runner executes `Tests/HeadFallbackValidation.swift` for HEAD fallback, redirect classification, large responses with withheld bodies, and cancellation. Add `--skip-model` to run deterministic checks without invoking the local model.
 
 To verify a downloaded DMG, place its `.sha256` file in the same directory and run:
 
