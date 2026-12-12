@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 — 2026-12-11
+
+- Check HTTP status and redirects without waiting for the full response body when a server ignores the requested byte range.
+- Add synthetic tests for withheld response bodies, redirects, and cancellation.
+
 ## 0.1.1 — 2026-10-21
 
 - Add the standalone Safari Bookmark Checker icon to the extension companion app so it appears in Finder and the Dock.
